@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Приключения Ёжика</title>
+<style>
+  /* Базовые стили — убираем отступы и запрещаем выделение */
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #87CEEB;
+    font-family: 'Comic Sans MS', 'Trebuchet MS', sans-serif;
+    touch-action: none; /* отключаем скролл и зум */
+    overscroll-behavior: none;
+  }
+  /* Игровой холст на весь экран */
+  #game {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    background: linear-gradient(to bottom, #87CEEB 0%, #B0E0E6 70%, #98D8C8 100%);
+  }
+  /* HUD сверху */
+  #hud {
+    position: fixed; top: 8px; left: 8px; right: 8px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; z-index: 10;
+    font-weight: bold; color: #fff;
+    text-shadow: 2px 2px 0 #333, -1px -1px 0 #333;
+  }
+  #levelInfo {
+    background: rgba(255, 140, 0, 0.9);
+    padding: 8px 14px; border-radius: 14px;
+    font-size: 18px; border: 3px solid #fff;
+  }
+  #coinInfo {
+    background: rgba(220, 20, 60, 0.9);
+    padding: 8px 14px; border-radius: 14px;
+    font-size: 18px; border: 3px solid #fff;
+  }
+  #jumpInfo {
+    background: rgba(70, 130, 230, 0.9);
+    padding: 8px 14px; border-radius: 14px;
+    font-size: 16px; border: 3px solid #fff;
+    margin-top: 4px;
+  }
+  #hint {
+    background: rgba(255, 255, 255, 0.85);
+    color: #333; padding: 6px 10px; border-radius: 10px;
+    font-size: 12px; max-width: 45%; text-align: right;
+    border: 2px solid #FFB6C1;
+    text-shadow: none;
+  }
+  /* Кнопки управления */
+  #controls {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between;
+    padding: 12px; z-index: 20;
+    pointer-events: none;
+  }
+  .ctrl-group { display: flex; gap: 10px; pointer-events: auto; }
+  .btn {
+    width: 80px; height: 80px; min-width: 64px; min-height: 64px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #FFD700, #FFA500);
+    border: 4px solid #fff;
+    box-shadow: 0 4px 0 #B8860B, 0 6px 10px rgba(0,0,0,0.3);
+    font-size: 32px; font-weight: bold; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    text-shadow: 2px 2px 0 #B8860B;
+    transition: transform 0.05s;
+  }
+  .btn.jump {
+    background: linear-gradient(145deg, #7CFC00, #228B22);
+    box-shadow: 0 4px 0 #006400, 0 6px 10px rgba(0,0,0,0.3);
+    text-shadow: 2px 2px 0 #006400;
+    width: 90px; height: 90px;
+  }
+  .btn:active, .btn.pressed {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #B8860B, 0 2px 4px rgba(0,0,0,0.3);
+  }
+  .btn.jump:active, .btn.jump.pressed {
+    box-shadow: 0 1px 0 #006400, 0 2px 4px rgba(0,0,0,0.3);
+  }
+  /* Подсказки обучения */
+  #tutorial {
+    position: fixed;
+    pointer-events: none;
+    z-index: 15;
+    transition: opacity 0.3s;
+  }
+  #tutorial.hidden { opacity: 0; }
+  .tutorial-box {
+    background: rgba(255, 255, 255, 0.95);
+    border: 4px solid #FF6347;
+    border-radius: 16px;
+    padding: 10px 16px;
+    font-size: 16px;
+    font-weight: bold;
+    color: #333;
+    text-align: center;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+    max-width: 280px;
+    position: relative;
+  }
+  .tutorial-box::after {
+    content: '';
+    position: absolute;
+    bottom: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 12px solid transparent;
+    border-right: 12px solid transparent;
+    border-top: 14px solid #FF6347;
+  }
+  .tutorial-box::before {
+    content: '';
+    position: absolute;
+    bottom: -9px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 10px solid transparent;
+    border-right: 10px solid transparent;
+    border-top: 10px solid #fff;
+    z-index: 1;
+  }
+  /* Модальное окно */
+  #modal {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.6);
+    display: none; align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  #modal.show { display: flex; }
+  .modal-box {
+    background: linear-gradient(145deg, #FFF8DC, #FFE4B5);
+    border: 5px solid #FF6347;
+    border-radius: 24px;
+    padding: 24px 28px;
+    text-align: center;
+    max-width: 90%;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  .modal-box h2 {
+    color: #D2691E; font-size: 26px; margin-bottom: 12px;
+    text-shadow: 2px 2px 0 #fff;
+  }
+  .modal-box p {
+    color: #555; font-size: 16px; margin-bottom: 18px;
+  }
+  .modal-btn {
+    background: linear-gradient(145deg, #FF69B4, #FF1493);
+    color: #fff; border: 3px solid #fff;
+    padding: 12px 24px; border-radius: 16px;
+    font-size: 18px; font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #C71585;
+    margin: 4px;
+  }
+  .modal-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #C71585; }
+  .modal-btn.next { background: linear-gradient(145deg, #32CD32, #228B22); box-shadow: 0 4px 0 #006400; }
+  .modal-btn.next:active { box-shadow: 0 2px 0 #006400; }
+</style>
+</head>
+<body>
+  <!-- Игровой холст -->
+  <canvas id="game"></canvas>
+
+  <!-- Верхняя панель с информацией -->
+  <div id="hud">
+    <div>
+      <div id="levelInfo">Уровень: 1</div>
+      <div id="jumpInfo">Прыжки: ⤴⤴</div>
+    </div>
+    <div id="hint">Собери все монеты и дойди до флага в конце</div>
+    <div id="coinInfo">🍄 0 / 0</div>
+  </div>
+
+  <!-- Подсказка обучения -->
+  <div id="tutorial" class="hidden">
+    <div class="tutorial-box" id="tutorialText">Подсказка</div>
+  </div>
+
+  <!-- Кнопки управления -->
+  <div id="controls">
+    <div class="ctrl-group">
+      <div class="btn" id="btnLeft">◀</div>
+      <div class="btn" id="btnRight">▶</div>
+    </div>
+    <div class="ctrl-group">
+      <div class="btn jump" id="btnJump">⤴</div>
+    </div>
+  </div>
+
+  <!-- Модальное окно для сообщений -->
+  <div id="modal">
+    <div class="modal-box">
+      <h2 id="modalTitle">Заголовок</h2>
+      <p id="modalText">Текст</p>
+      <div id="modalButtons"></div>
+    </div>
+  </div>
+
+<script>
+/* ============================================================
+   ПРИКЛЮЧЕНИЯ ЁЖИКА — платформер для детей 9-12 лет
+   15 уровней, обучение на первом уровне, двойной прыжок (пониже),
+   движущиеся платформы (влево-вправо и вверх-вниз).
+   ★ Игрок едет вместе с движущейся платформой, на которой стоит.
+   ============================================================ */
+
+// ---------- Настройка Canvas ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// Логическое разрешение — подстраиваем под экран
+let W = 0, H = 0;
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W;
+  canvas.height = H;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Отключаем случайный скролл/зум при касаниях
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+// ---------- Игровые константы ----------
+const GRAVITY = 1800;        // ускорение свободного падения (px/s^2)
+const MOVE_SPEED = 350;      // скорость бега (px/s)
+// ★ Прыжок пониже — двойной прыжок всё равно даёт большую высоту
+const JUMP_SPEED = 640;      // начальная скорость прыжка (px/s)
+const PLAYER_W = 40;         // размер ёжика
+const PLAYER_H = 40;
+const MAX_JUMPS = 2;         // количество прыжков (обычный + двойной)
+const COYOTE_TIME = 0.12;    // "время койота"
+const JUMP_BUFFER = 0.15;    // буфер прыжка
+
+// ---------- Состояние ввода ----------
+const input = { left: false, right: false, jump: false, jumpPressed: false };
+
+// ---------- Система обучения ----------
+// Шаги обучения на первом уровне
+const tutorialSteps = [
+  { text: '👋 Привет! Нажимай ◀ ▶ чтобы двигаться', trigger: 'start' },
+  { text: '⤴ Нажми зелёную кнопку, чтобы прыгнуть!', trigger: 'moved' },
+  { text: '🍄 Собирай все грибы-монеты!', trigger: 'jumped' },
+  { text: '🚩 Дойди до зелёного флага в конце!', trigger: 'coin' }
+];
+let tutorialStep = 0;
+let tutorialVisible = false;
+let tutorialTimer = 0;
+let tutorialTriggered = { moved: false, jumped: false, coin: false };
+
+// ---------- Частицы для эффекта двойного прыжка ----------
+const particles = [];
+function spawnJumpParticles(x, y, isDouble) {
+  const count = isDouble ? 10 : 5;
+  const color = isDouble ? '#FFD700' : '#FFFFFF';
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: x, y: y,
+      vx: (Math.random() - 0.5) * 200,
+      vy: Math.random() * 150 + 50,
+      life: 0.5,
+      maxLife: 0.5,
+      color: color,
+      size: isDouble ? 3 + Math.random() * 2 : 2 + Math.random() * 1.5
+    });
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 400 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+function drawParticles(camX) {
+  for (const p of particles) {
+    const alpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(p.x - camX, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- Класс игрока (Ёжик) ----------
+class Player {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.w = PLAYER_W; this.h = PLAYER_H;
+    this.vx = 0; this.vy = 0;
+    this.onGround = false;
+    this.facing = 1;
+    this.animTime = 0;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.jumpCount = MAX_JUMPS;
+    this.doubleJumpUsed = false;
+    // ★ Ссылка на платформу, на которой сейчас стоит игрок
+    this.standingPlatform = null;
+  }
+  update(dt) {
+    this.vx = 0;
+    if (input.left)  { this.vx = -MOVE_SPEED; this.facing = -1; }
+    if (input.right) { this.vx =  MOVE_SPEED; this.facing =  1; }
+
+    // Обучение: игрок начал двигаться
+    if (this.vx !== 0 && currentLevel === 1 && !tutorialTriggered.moved) {
+      tutorialTriggered.moved = true;
+      advanceTutorial();
+    }
+
+    // Сбрасываем onGround — будет восстановлен в collide, если стоим на платформе
+    const wasOnGround = this.onGround;
+    this.onGround = false;
+
+    if (wasOnGround) {
+      this.coyoteTimer = COYOTE_TIME;
+      this.jumpCount = MAX_JUMPS;
+      this.doubleJumpUsed = false;
+    } else {
+      this.coyoteTimer -= dt;
+    }
+
+    if (input.jumpPressed) this.jumpBufferTimer = JUMP_BUFFER;
+    else this.jumpBufferTimer -= dt;
+    input.jumpPressed = false;
+
+    if (this.jumpBufferTimer > 0 && this.jumpCount > 0) {
+      const isDouble = !wasOnGround && this.coyoteTimer <= 0;
+      this.vy = -JUMP_SPEED;
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
+      this.jumpCount--;
+      // При прыжке отрываемся от платформы
+      this.standingPlatform = null;
+
+      if (currentLevel === 1 && !tutorialTriggered.jumped) {
+        tutorialTriggered.jumped = true;
+        advanceTutorial();
+      }
+
+      if (isDouble) {
+        this.doubleJumpUsed = true;
+        spawnJumpParticles(this.x + this.w / 2, this.y + this.h, true);
+      } else {
+        spawnJumpParticles(this.x + this.w / 2, this.y + this.h, false);
+      }
+    }
+
+    this.vy += GRAVITY * dt;
+    if (this.vy > 1500) this.vy = 1500;
+
+    // Двигаем по осям раздельно — корректные коллизии
+    this.x += this.vx * dt;
+    this.collide('x');
+    this.y += this.vy * dt;
+    this.collide('y');
+
+    // ★ Если стоим на движущейся платформе — едем вместе с ней
+    if (this.onGround && this.standingPlatform) {
+      const p = this.standingPlatform;
+      this.x += p.deltaX;
+      this.y += p.deltaY;
+    }
+
+    if (this.vx !== 0) this.animTime += dt * 10;
+    if (this.x < 0) this.x = 0;
+  }
+  collide(axis) {
+    for (const p of level.platforms) {
+      if (this.x < p.x + p.w && this.x + this.w > p.x &&
+          this.y < p.y + p.h && this.y + this.h > p.y) {
+        if (axis === 'x') {
+          if (this.vx > 0) this.x = p.x - this.w;
+          else if (this.vx < 0) this.x = p.x + p.w;
+        } else {
+          if (this.vy >= 0) {
+            // Приземление сверху
+            this.y = p.y - this.h;
+            this.vy = 0;
+            this.onGround = true;
+            // ★ Запоминаем платформу, на которой стоим
+            this.standingPlatform = p;
+          } else {
+            // Удар головой снизу
+            this.y = p.y + p.h;
+            this.vy = 0;
+          }
+        }
+      }
+    }
+  }
+  draw(camX) {
+    const x = this.x - camX;
+    const y = this.y;
+    const cx = x + this.w / 2;
+    const cy = y + this.h / 2;
+    const bob = this.onGround && this.vx !== 0 ? Math.sin(this.animTime) * 2 : 0;
+
+    if (this.doubleJumpUsed && !this.onGround) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 215, 0, 0.7)';
+      ctx.lineWidth = 2;
+      const t = performance.now() / 100;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy + bob, 22 + i * 3, t + i, t + i + Math.PI);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.fillStyle = '#8B4513';
+    ctx.beginPath();
+    ctx.arc(cx, cy + bob, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#5C2E0A';
+    for (let i = 0; i < 7; i++) {
+      const ang = Math.PI + (i / 6) * Math.PI;
+      const x1 = cx + Math.cos(ang) * 16;
+      const y1 = cy + bob + Math.sin(ang) * 16;
+      const x2 = cx + Math.cos(ang) * 26;
+      const y2 = cy + bob + Math.sin(ang) * 26;
+      ctx.beginPath();
+      ctx.moveTo(x1 - 3, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x1 + 3, y1);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#F5DEB3';
+    ctx.beginPath();
+    ctx.ellipse(cx + this.facing * 6, cy + 2 + bob, 10, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#DEB887';
+    ctx.beginPath();
+    ctx.arc(cx + this.facing * 2, cy - 10 + bob, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(cx + this.facing * 10, cy - 2 + bob, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(cx + this.facing * 10.5, cy - 3 + bob, 0.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(cx + this.facing * 15, cy + 4 + bob, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx + this.facing * 10, cy + 6 + bob, 3, 0, Math.PI);
+    ctx.stroke();
+
+    ctx.fillStyle = '#5C2E0A';
+    const legOffset = this.onGround && this.vx !== 0 ? Math.sin(this.animTime * 2) * 4 : 0;
+    ctx.beginPath();
+    ctx.ellipse(cx - 6, cy + 16 + bob + legOffset, 4, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx + 6, cy + 16 + bob - legOffset, 4, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ---------- Платформа ----------
+// type: 'static' | 'moveX' | 'moveY'
+class Platform {
+  constructor(x, y, w, h, type = 'static', amp = 0, speed = 0) {
+    this.x = x; this.y = y; this.w = w; this.h = h;
+    this.startX = x; this.startY = y;
+    this.type = type;
+    this.amp = amp;
+    this.speed = speed;
+    this.phase = Math.random() * Math.PI * 2;
+    this.time = 0;
+    // ★ Смещение платформы за последний кадр — для переноса игрока
+    this.deltaX = 0;
+    this.deltaY = 0;
+  }
+  update(dt) {
+    // Сохраняем предыдущую позицию, чтобы посчитать смещение
+    const prevX = this.x;
+    const prevY = this.y;
+    this.time += dt;
+    if (this.type === 'moveX') {
+      this.x = this.startX + Math.sin(this.time * this.speed + this.phase) * this.amp;
+    } else if (this.type === 'moveY') {
+      this.y = this.startY + Math.sin(this.time * this.speed + this.phase) * this.amp;
+    }
+    // ★ Считаем смещение за этот кадр
+    this.deltaX = this.x - prevX;
+    this.deltaY = this.y - prevY;
+  }
+  draw(camX) {
+    const x = this.x - camX;
+    ctx.fillStyle = '#8B4513';
+    ctx.fillRect(x, this.y + 8, this.w, this.h - 8);
+    ctx.fillStyle = '#3CB371';
+    ctx.fillRect(x, this.y, this.w, 10);
+    ctx.fillStyle = '#228B22';
+    for (let i = 0; i < this.w; i += 12) {
+      ctx.beginPath();
+      ctx.moveTo(x + i, this.y);
+      ctx.lineTo(x + i + 3, this.y - 4);
+      ctx.lineTo(x + i + 6, this.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Подсказки для движущихся платформ
+    if (this.type === 'moveX') {
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('◀ ▶', x + this.w / 2, this.y + this.h - 2);
+    } else if (this.type === 'moveY') {
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('▲ ▼', x + this.w / 2, this.y + this.h - 2);
+    }
+  }
+}
+
+// ---------- Монета (гриб) ----------
+class Coin {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.w = 24; this.h = 24;
+    this.collected = false;
+    this.bob = Math.random() * Math.PI * 2;
+  }
+  update(dt) { this.bob += dt * 3; }
+  draw(camX) {
+    if (this.collected) return;
+    const x = this.x - camX;
+    const y = this.y + Math.sin(this.bob) * 3;
+    ctx.fillStyle = '#FFF8DC';
+    ctx.fillRect(x + 8, y + 12, 8, 10);
+    ctx.fillStyle = '#DC143C';
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 10, 12, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x + 8, y + 6, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 15, y + 4, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 13, y + 10, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath(); ctx.arc(x + 7, y + 3, 2, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ---------- Финишный флаг ----------
+class Flag {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.w = 30; this.h = 70;
+    this.time = 0;
+  }
+  update(dt) { this.time += dt; }
+  draw(camX) {
+    const x = this.x - camX;
+    const y = this.y;
+    ctx.fillStyle = '#8B4513';
+    ctx.fillRect(x + 2, y, 4, this.h);
+    ctx.fillStyle = '#FFD700';
+    ctx.beginPath(); ctx.arc(x + 4, y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#32CD32';
+    ctx.beginPath();
+    ctx.moveTo(x + 6, y + 4);
+    const wave = Math.sin(this.time * 4) * 3;
+    ctx.lineTo(x + 28 + wave, y + 10);
+    ctx.lineTo(x + 6, y + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#006400';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+// ---------- Уровень ----------
+let level = null;
+let player = null;
+let currentLevel = 1;
+let cameraX = 0;
+let gameState = 'playing';
+
+// ---------- Обучение: показ и переключение подсказок ----------
+function showTutorial(text) {
+  const el = document.getElementById('tutorial');
+  document.getElementById('tutorialText').textContent = text;
+  const px = player.x - cameraX + player.w / 2;
+  const py = player.y - 80;
+  const boxWidth = 260;
+  let left = px - boxWidth / 2;
+  if (left < 10) left = 10;
+  if (left + boxWidth > W - 10) left = W - boxWidth - 10;
+  let top = py;
+  if (top < 10) top = player.y + player.h + 20;
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.style.width = boxWidth + 'px';
+  el.classList.remove('hidden');
+  tutorialVisible = true;
+  tutorialTimer = 0;
+}
+function hideTutorial() {
+  document.getElementById('tutorial').classList.add('hidden');
+  tutorialVisible = false;
+}
+function advanceTutorial() {
+  if (currentLevel !== 1) return;
+  tutorialStep++;
+  if (tutorialStep >= tutorialSteps.length) {
+    hideTutorial();
+    return;
+  }
+  showTutorial(tutorialSteps[tutorialStep].text);
+}
+function startTutorial() {
+  tutorialStep = 0;
+  tutorialTriggered = { moved: false, jumped: false, coin: false };
+  if (currentLevel === 1) {
+    showTutorial(tutorialSteps[0].text);
+  } else {
+    hideTutorial();
+  }
+}
+
+// Генератор уровня — создаёт 15 уровней с нарастающей сложностью
+function generateLevel(num) {
+  const platformCount = Math.min(11, 6 + Math.floor(num / 3));
+  const coinCount = Math.min(10, 5 + Math.floor(num / 3));
+  const hasMoving = num >= 3; // движущиеся платформы появляются с 3 уровня
+
+  const platforms = [];
+  const coins = [];
+
+  // Стартовая платформа — большая, слева
+  platforms.push(new Platform(0, H - 120, 180, 30, 'static'));
+
+  let lastX = 180;
+  let lastY = H - 120;
+
+  // Генерируем промежуточные платформы
+  for (let i = 1; i < platformCount; i++) {
+    // ★ Расстояние между платформами увеличено на половину (210+)
+    const gap = 210 + Math.random() * 150 + num * 4;
+    const dy = (Math.random() - 0.5) * 110;
+    let newY = lastY + dy;
+    newY = Math.max(100, Math.min(H - 80, newY));
+    const newX = lastX + gap;
+    const w = 90 + Math.random() * 60;
+
+    // Тип платформы: static, moveX или moveY
+    let type = 'static';
+    let amp = 0, speed = 0;
+    if (hasMoving && Math.random() < 0.5) {
+      if (Math.random() < 0.5) {
+        type = 'moveX';
+        amp = 50 + Math.random() * 70;
+        speed = 1.2 + Math.random() * 1.3;
+      } else {
+        type = 'moveY';
+        amp = 30 + Math.random() * 50;
+        speed = 1.2 + Math.random() * 1.3;
+      }
+    }
+    platforms.push(new Platform(newX, newY, w, 24, type, amp, speed));
+    lastX = newX + w;
+    lastY = newY;
+  }
+
+  // Финишная платформа — справа
+  const finalX = lastX + 220 + Math.random() * 80;
+  const finalY = lastY + (Math.random() - 0.5) * 60;
+  platforms.push(new Platform(finalX, Math.max(100, Math.min(H - 80, finalY)), 140, 30, 'static'));
+
+  // Раскладываем монеты по платформам (кроме стартовой)
+  const available = platforms.slice(1);
+  let placed = 0;
+  let attempts = 0;
+  while (placed < coinCount && attempts < 300) {
+    attempts++;
+    const p = available[Math.floor(Math.random() * available.length)];
+    const cx = p.x + 10 + Math.random() * (p.w - 30);
+    const cy = p.y - 28;
+    let ok = true;
+    for (const c of coins) {
+      if (Math.abs(c.x - cx) < 30 && Math.abs(c.y - cy) < 30) { ok = false; break; }
+    }
+    if (ok) {
+      coins.push(new Coin(cx, cy));
+      placed++;
+    }
+  }
+
+  // Флаг на финишной платформе
+  const fp = platforms[platforms.length - 1];
+  const flag = new Flag(fp.x + fp.w - 40, fp.y - 70);
+
+  return {
+    platforms, coins, flag,
+    totalCoins: coins.length,
+    startX: 40,
+    startY: H - 180,
+    levelEnd: fp.x + fp.w + 100
+  };
+}
+
+// ---------- Запуск уровня ----------
+function startLevel(num) {
+  currentLevel = num;
+  level = generateLevel(num);
+  player = new Player(level.startX, level.startY);
+  cameraX = 0;
+  particles.length = 0;
+  gameState = 'playing';
+  updateHUD();
+  hideModal();
+  startTutorial();
+}
+
+// ---------- Обновление HUD ----------
+function updateHUD() {
+  document.getElementById('levelInfo').textContent = 'Уровень: ' + currentLevel;
+  const collected = level.coins.filter(c => c.collected).length;
+  document.getElementById('coinInfo').textContent = '🍄 ' + collected + ' / ' + level.totalCoins;
+}
+
+// ---------- Модальное окно ----------
+function showModal(title, text, buttons) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalText').textContent = text;
+  const box = document.getElementById('modalButtons');
+  box.innerHTML = '';
+  buttons.forEach(b => {
+    const btn = document.createElement('button');
+    btn.className = 'modal-btn ' + (b.cls || '');
+    btn.textContent = b.text;
+    btn.onclick = b.action;
+    box.appendChild(btn);
+  });
+  document.getElementById('modal').classList.add('show');
+}
+function hideModal() {
+  document.getElementById('modal').classList.remove('show');
+}
+
+// ---------- Проверка условий победы/поражения ----------
+function checkGameState() {
+  if (player.y > H + 200) {
+    gameState = 'lost';
+    hideTutorial();
+    showModal(
+      'Упс! Попробуй снова',
+      'Ёжик упал в пропасть. Не сдавайся!',
+      [{ text: '🔄 Играть снова', action: () => startLevel(currentLevel) }]
+    );
+    return;
+  }
+  const allCollected = level.coins.every(c => c.collected);
+  const f = level.flag;
+  const touchFlag =
+    player.x < f.x + f.w && player.x + player.w > f.x &&
+    player.y < f.y + f.h && player.y + player.h > f.y;
+  if (allCollected && touchFlag) {
+    gameState = 'won';
+    hideTutorial();
+    if (currentLevel >= 15) {
+      showModal(
+        '🎉 Победа!',
+        'Ты прошёл все 15 уровней! Ты настоящий герой!',
+        [{ text: '🏁 Играть сначала', action: () => startLevel(1) }]
+      );
+    } else {
+      showModal(
+        '⭐ Уровень пройден!',
+        'Отличная работа! Готов к следующему?',
+        [
+          { text: '🔄 Переиграть', action: () => startLevel(currentLevel) },
+          { text: '▶ Дальше', cls: 'next', action: () => startLevel(currentLevel + 1) }
+        ]
+      );
+    }
+  }
+}
+
+// ---------- Отрисовка фона (облака, холмы) ----------
+const clouds = [];
+for (let i = 0; i < 8; i++) {
+  clouds.push({
+    x: Math.random() * 2000,
+    y: 30 + Math.random() * 150,
+    s: 0.6 + Math.random() * 0.8
+  });
+}
+function drawBackground() {
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  for (const c of clouds) {
+    const x = ((c.x - cameraX * 0.3) % (W + 300)) - 150;
+    const y = c.y;
+    const s = c.s;
+    ctx.beginPath();
+    ctx.arc(x, y, 20 * s, 0, Math.PI * 2);
+    ctx.arc(x + 20 * s, y - 8 * s, 22 * s, 0, Math.PI * 2);
+    ctx.arc(x + 40 * s, y, 18 * s, 0, Math.PI * 2);
+    ctx.arc(x + 20 * s, y + 6 * s, 18 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#7FC8A9';
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 40) {
+    const worldX = x + cameraX * 0.5;
+    const y = H - 60 + Math.sin(worldX * 0.005) * 30 + Math.sin(worldX * 0.01) * 15;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// ---------- Основной игровой цикл ----------
+let lastTime = performance.now();
+let hudUpdateTimer = 0;
+function loop(now) {
+  let dt = (now - lastTime) / 1000;
+  if (dt > 0.05) dt = 0.05;
+  lastTime = now;
+
+  if (gameState === 'playing') {
+    // ★ Сначала обновляем платформы — чтобы у них были актуальные deltaX/deltaY
+    for (const p of level.platforms) p.update(dt);
+    // Затем обновляем игрока — он использует смещения платформ
+    player.update(dt);
+    updateParticles(dt);
+
+    for (const c of level.coins) {
+      if (!c.collected) {
+        c.update(dt);
+        if (player.x < c.x + c.w && player.x + player.w > c.x &&
+            player.y < c.y + c.h && player.y + player.h > c.y) {
+          c.collected = true;
+          updateHUD();
+          if (currentLevel === 1 && !tutorialTriggered.coin) {
+            tutorialTriggered.coin = true;
+            advanceTutorial();
+          }
+        }
+      }
+    }
+
+    level.flag.update(dt);
+    const targetCam = player.x - W * 0.35;
+    cameraX += (targetCam - cameraX) * 0.15;
+    if (cameraX < 0) cameraX = 0;
+    if (cameraX > level.levelEnd - W) cameraX = level.levelEnd - W;
+
+    hudUpdateTimer += dt;
+    if (hudUpdateTimer > 0.1) {
+      hudUpdateTimer = 0;
+      const jc = player.jumpCount;
+      const jumpSymbols = '⤴'.repeat(jc) + '·'.repeat(MAX_JUMPS - jc);
+      document.getElementById('jumpInfo').textContent = 'Прыжки: ' + jumpSymbols;
+    }
+
+    if (tutorialVisible && currentLevel === 1) {
+      const el = document.getElementById('tutorial');
+      const px = player.x - cameraX + player.w / 2;
+      const boxWidth = 260;
+      let left = px - boxWidth / 2;
+      if (left < 10) left = 10;
+      if (left + boxWidth > W - 10) left = W - boxWidth - 10;
+      let top = player.y - 80;
+      if (top < 10) top = player.y + player.h + 20;
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+      tutorialTimer += dt;
+      if (tutorialTimer > 4) {
+        advanceTutorial();
+      }
+    }
+
+    checkGameState();
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  drawBackground();
+  for (const p of level.platforms) p.draw(cameraX);
+  for (const c of level.coins) c.draw(cameraX);
+  level.flag.draw(cameraX);
+  drawParticles(cameraX);
+  player.draw(cameraX);
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ---------- Управление: клавиатура ----------
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') input.left = true;
+  if (e.key === 'ArrowRight'|| e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') input.right = true;
+  if ((e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') && !input.jump) {
+    input.jump = true;
+    input.jumpPressed = true;
+  }
+});
+window.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') input.left = false;
+  if (e.key === 'ArrowRight'|| e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') input.right = false;
+  if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') input.jump = false;
+});
+
+// ---------- Управление: экранные кнопки ----------
+function bindBtn(id, onDown, onUp) {
+  const el = document.getElementById(id);
+  const down = e => { e.preventDefault(); el.classList.add('pressed'); onDown(); };
+  const up   = e => { e.preventDefault(); el.classList.remove('pressed'); onUp(); };
+  el.addEventListener('touchstart', down, { passive: false });
+  el.addEventListener('touchend',   up,   { passive: false });
+  el.addEventListener('touchcancel',up,   { passive: false });
+  el.addEventListener('mousedown',  down);
+  el.addEventListener('mouseup',    up);
+  el.addEventListener('mouseleave', up);
+}
+bindBtn('btnLeft',
+  () => { input.left = true; },
+  () => { input.left = false; }
+);
+bindBtn('btnRight',
+  () => { input.right = true; },
+  () => { input.right = false; }
+);
+bindBtn('btnJump',
+  () => { input.jump = true; input.jumpPressed = true; },
+  () => { input.jump = false; }
+);
+
+// ---------- Старт игры ----------
+startLevel(1);
+</script>
+</body>
+</html>
